@@ -14,7 +14,16 @@ namespace podio::detail::pythonizations {
 // std::out_of_range exception thrown by `at`, because that exception is not
 // reliably translated into a python exception on all platforms (e.g. on macOS
 // it is not caught by cppyy and terminates the process)
-PyObject* subscript(PyObject* self, PyObject* index) {
+//
+// NOTE: This is registered as an instance method wrapping a builtin function
+// that is bound to the class (see pythonize_subscript). Hence, the first
+// argument is the class and the collection and the index arrive as arguments
+PyObject* subscript(PyObject*, PyObject* args) {
+  PyObject* self = nullptr;
+  PyObject* index = nullptr;
+  if (!PyArg_UnpackTuple(args, "__getitem__", 2, 2, &self, &index)) {
+    return nullptr;
+  }
   if (!PyIndex_Check(index)) {
     PyErr_SetString(PyExc_TypeError, "collection indices must be integers");
     return nullptr;
@@ -45,7 +54,7 @@ PyObject* subscript(PyObject* self, PyObject* index) {
 
 // Helper to register the subscript pythonization callback as `__getitem__` method
 void pythonize_subscript(PyObject* klass, const std::string& name) {
-  static PyMethodDef ml = {"subscript_pythonization", subscript, METH_O, R"(
+  static PyMethodDef ml = {"subscript_pythonization", subscript, METH_VARARGS, R"(
         Raise an `IndexError` exception if an index is invalid.
         The `__getitem__` will return immutable datatype objects instead of the mutable ones.
   )"};
