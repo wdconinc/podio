@@ -4,37 +4,48 @@
 
 #include "podio/detail/Pythonizations.h"
 
-#include <cstring>
 #include <stdexcept>
 #include <string>
 namespace podio::detail::pythonizations {
 
 // Callback function for the subscript pythonization
-// Calls the `at` method and change exception type to IndexError if the index is out of range
+// Checks the bounds before calling the `at` method and raises an IndexError if
+// the index is out of range. The check is done here instead of relying on the
+// std::out_of_range exception thrown by `at`, because that exception is not
+// reliably translated into a python exception on all platforms (e.g. on macOS
+// it is not caught by cppyy and terminates the process)
 PyObject* subscript(PyObject* self, PyObject* index) {
-  PyObject* result = PyObject_CallMethod(self, "at", "O", index);
-  if (!result) {
-    PyObject* exc = PyErr_Occurred();
-    // Check if the exception is `cppyy.gbl.std.out_of_range`
-    // Since PyImport_ImportModule("cppyy") fails, this workaround checks the exception name
-    if (exc && PyObject_HasAttrString(exc, "__name__")) {
-      PyObject* exc_name = PyObject_GetAttrString(exc, "__name__");
-      if (exc_name) {
-        const char* name_cstr = PyUnicode_AsUTF8(exc_name);
-        if (name_cstr && strcmp(name_cstr, "out_of_range") == 0) {
-          PyErr_Clear();
-          PyErr_SetString(PyExc_IndexError, "Index out of range");
-        }
-        Py_DECREF(exc_name);
-      }
-    }
+  if (!PyIndex_Check(index)) {
+    PyErr_SetString(PyExc_TypeError, "collection indices must be integers");
+    return nullptr;
   }
+  const auto size = PyObject_Size(self);
+  if (size < 0) {
+    return nullptr;
+  }
+  auto idx = PyNumber_AsSsize_t(index, PyExc_IndexError);
+  if (idx == -1 && PyErr_Occurred()) {
+    return nullptr;
+  }
+  if (idx < 0) {
+    idx += size;
+  }
+  if (idx < 0 || idx >= size) {
+    PyErr_SetString(PyExc_IndexError, "Index out of range");
+    return nullptr;
+  }
+  PyObject* pyIdx = PyLong_FromSsize_t(idx);
+  if (!pyIdx) {
+    return nullptr;
+  }
+  PyObject* result = PyObject_CallMethod(self, "at", "O", pyIdx);
+  Py_DECREF(pyIdx);
   return result;
 }
 
 // Helper to register the subscript pythonization callback as `__getitem__` method
 void pythonize_subscript(PyObject* klass, const std::string& name) {
-  static PyMethodDef ml = {"subscript_pythonization", subscript, METH_VARARGS, R"(
+  static PyMethodDef ml = {"subscript_pythonization", subscript, METH_O, R"(
         Raise an `IndexError` exception if an index is invalid.
         The `__getitem__` will return immutable datatype objects instead of the mutable ones.
   )"};

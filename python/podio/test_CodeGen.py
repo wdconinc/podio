@@ -52,6 +52,23 @@ class CollectionSubscriptTest(unittest.TestCase):
             _ = collection[20]
         _ = collection[0]
 
+    def test_negative_index(self):
+        """Test that negative indices count from the end of the collection"""
+        collection = nsp.EnergyInNamespaceCollection()
+        collection.create().energy(1.0)
+        collection.create().energy(2.0)
+        self.assertEqual(collection[-1].energy(), 2.0)
+        self.assertEqual(collection[-2].energy(), 1.0)
+        with self.assertRaises(IndexError):
+            _ = collection[-3]
+
+    def test_non_integer_index(self):
+        """Test that non integer indices raise a TypeError"""
+        collection = nsp.EnergyInNamespaceCollection()
+        _ = collection.create()
+        with self.assertRaises(TypeError):
+            _ = collection["0"]
+
     def test_getitem_return_type(self):
         """Test that collection subscript returns an instance of podio immutable datatype"""
         collection = nsp.EnergyInNamespaceCollection()

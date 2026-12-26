@@ -8,7 +8,8 @@ typedef struct _object PyObject;
 namespace podio::detail::pythonizations {
 
 // Callback function for the subscript pythonization
-// Calls the `at` method and change exception type to IndexError if the index is out of range
+// Calls the `at` method after checking the bounds and raises an IndexError if the index is out of range.
+// Negative indices count from the end of the collection
 PyObject* subscript(PyObject* self, PyObject* index);
 
 // Helper to register the subscript pythonization callback as `__getitem__` method
